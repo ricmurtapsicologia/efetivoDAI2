@@ -35,11 +35,11 @@
     // Duração histórica: 3 s na página pública, 2 s no ambiente local.
     const localTest=['localhost','127.0.0.1'].includes(location.hostname);
     const splashDelay=localTest?2000:3000;
+    $('#mainContent')?.setAttribute('inert','');
     if(safeStorage.get('dai2_onboarding_seen_v3')==='1'){
-      showMain(); // returning visitors do not wait for the introductory animation
+      setTimeout(showMain,splashDelay);
       return;
     }
-    $('#mainContent')?.setAttribute('inert','');
     setTimeout(()=>{
       $('#splash')?.classList.add('hidden');
       $('#onboarding')?.classList.remove('hidden');
