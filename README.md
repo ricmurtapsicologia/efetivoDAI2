@@ -35,7 +35,9 @@ A interface apresenta **17 blocos ativos**, incluindo a Coordenação DAI/2 e a 
 - Acesso direto ao WhatsApp funcional disponível em cada registro.
 - Pesquisa de claros por posto/graduação e consulta às vagas do DDQOD.
 - Modais acessíveis de relação de militares, instrumentos correlatos e situação agregada do TPB.
-- Onboarding na primeira visita, acesso direto em visitas posteriores, skip link, foco visível, navegação por teclado, fechamento de modais com Escape e respeito a movimento reduzido.
+- Onboarding na primeira visita (splash de 3 s pública / 2 s local), acesso imediato em visitas posteriores sem espera artificial, skip link, foco visível, navegação por teclado, fechamento de modais com Escape e respeito a movimento reduzido.
+
+Atualização técnica de 15/12/2026: acesso recorrente imediato, isolamento e foco do onboarding, conteúdo jurídico sob demanda, redesenho de gráficos coordenado por frame e contagem SEMAD derivada da base. A referência da ficha-mestre e a interface institucional permanecem inalteradas.
 
 O módulo de decisões e prioridades, seus indicadores, checklist, filtros e funções auxiliares **foram removidos integralmente**. A consulta ao efetivo e aos documentos mantém seu fluxo independente.
 
