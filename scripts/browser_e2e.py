@@ -171,7 +171,10 @@ def main() -> int:
 
         page.set_viewport_size({'width': 375, 'height': 812})
         page.reload(wait_until='domcontentloaded')
-        check(results, 'Performance · retorno sem espera artificial da splash', page.locator('#splash').evaluate("el => el.classList.contains('hidden')") and not page.locator('#mainContent').evaluate("el => el.hasAttribute('inert')"))
+        check(results, 'UX · splash preservada no retorno, com fundo inerte', not page.locator('#splash').evaluate("el => el.classList.contains('hidden')") and page.locator('#mainContent').evaluate("el => el.hasAttribute('inert')"))
+        page.wait_for_function("document.querySelector('#splash').classList.contains('hidden')", timeout=7000)
+        check(results, 'UX · duração local da splash no retorno ≥ 2 s desde início da navegação', page.evaluate("performance.now() >= 2000"))
+        check(results, 'Accessibility · conteúdo liberado após splash', not page.locator('#mainContent').evaluate("el => el.hasAttribute('inert')"))
         page.wait_for_load_state('networkidle')
         page.locator('#mainContent').wait_for(state='visible', timeout=7000)
         check(results, 'UI 03 · mobile sem overflow horizontal', page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 4'), str(page.evaluate('[document.documentElement.scrollWidth, window.innerWidth]')))
