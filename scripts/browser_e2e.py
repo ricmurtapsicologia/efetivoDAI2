@@ -42,6 +42,9 @@ def main() -> int:
 
         page.locator('#onboarding').wait_for(state='visible', timeout=7000)
         check(results, 'UX 01 · onboarding aparece após splash de 2 s no ambiente local', page.locator('#onboarding').is_visible())
+        check(results, 'Accessibility · fundo inerte durante onboarding', page.locator('#mainContent').evaluate("el => el.hasAttribute('inert')"))
+        page.keyboard.press('Shift+Tab')
+        check(results, 'Accessibility · foco preso no onboarding', page.locator('#onboarding').evaluate('el => el.contains(document.activeElement)'))
         for step in range(1, 5):
             active = page.locator('.onboarding-step:not(.hidden)')
             check(results, f'E2E 0{step+1} · onboarding etapa {step}', active.count() == 1 and active.is_visible())
@@ -128,6 +131,7 @@ def main() -> int:
         check(results, 'Data 01 · números WhatsApp são efetivamente visíveis', '+55 (' in body_text)
         check(results, 'Data 02 · nenhum e-mail visível', EMAIL_RE.search(body_text) is None)
 
+        check(results, 'Performance · conteúdo jurídico sob demanda', page.locator('#normasContent').evaluate('el => el.childElementCount === 0'))
         page.locator('#normasToggleBtn').click()
         check(results, 'E2E 17 · modal jurídico abre', page.locator('#normasModal').is_visible())
         check(results, 'QA 08 · modal jurídico contém fonte/ressalva', 'fonte primária prevalecem' in page.locator('#normasContent').inner_text().lower())
@@ -166,7 +170,9 @@ def main() -> int:
         check(results, 'Accessibility 05 · alvos de toque ≥ 44 px', not small_targets, ', '.join(small_targets[:8]))
 
         page.set_viewport_size({'width': 375, 'height': 812})
-        page.reload(wait_until='networkidle')
+        page.reload(wait_until='domcontentloaded')
+        check(results, 'Performance · retorno sem espera artificial da splash', page.locator('#splash').evaluate("el => el.classList.contains('hidden')") and not page.locator('#mainContent').evaluate("el => el.hasAttribute('inert')"))
+        page.wait_for_load_state('networkidle')
         page.locator('#mainContent').wait_for(state='visible', timeout=7000)
         check(results, 'UI 03 · mobile sem overflow horizontal', page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 4'), str(page.evaluate('[document.documentElement.scrollWidth, window.innerWidth]')))
         check(results, 'UI 04 · blocos mobile em coluna única', page.locator('.block').first.evaluate("el => el.getBoundingClientRect().width <= window.innerWidth - 20"))
