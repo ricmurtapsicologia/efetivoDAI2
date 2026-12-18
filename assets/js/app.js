@@ -21,7 +21,18 @@
   const classifyRank=rank=>{const v=normalize(rank).replace(/º/g,'');if(v.includes('ten cel')||v.includes('ten-cel')||v==='cel')return'Ten-Cel';if(v.startsWith('maj'))return'Maj';if(v.startsWith('cap'))return'Cap';if(v.includes('sub ten')||v.includes('subten')||v.includes('sgt'))return'Sgt/SubTen';if(v.includes('ten'))return'Ten';if(v.startsWith('cb')||v.startsWith('sd'))return'Sd/Cb';return null;};
   const normalizeWhatsApp=raw=>{let d=String(raw||'').replace(/\D/g,'');if(d.startsWith('55')&&d.length>=12)d=d.slice(2);if(d.length===10)d=`${d.slice(0,2)}9${d.slice(2)}`;return d.length===11?`55${d}`:'';};
   const formatWhatsApp=raw=>{const e164=normalizeWhatsApp(raw);if(!e164)return String(raw||'Contato não cadastrado');const d=e164.slice(2);return `+55 (${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`;};
-  const grouped={};Object.keys(chartMap).forEach(o=>grouped[o]=[]);personnel.forEach(p=>{if(!grouped[p.org])grouped[p.org]=[];grouped[p.org].push(p);});Object.values(grouped).forEach(list=>list.sort((a,b)=>(rankWeight[classifyRank(b.rank)]||0)-(rankWeight[classifyRank(a.rank)]||0)||a.name.localeCompare(b.name,'pt-BR')));
+  // Apenas a designação cadastrada pode colocar o chefe antes dos demais.
+  function rosterOrder(a,b){
+    return a.org.localeCompare(b.org,'pt-BR')
+      || Number(b.chefe===true)-Number(a.chefe===true)
+      || (rankWeight[classifyRank(b.rank)]||0)-(rankWeight[classifyRank(a.rank)]||0)
+      || a.name.localeCompare(b.name,'pt-BR');
+  }
+
+  const grouped=Object.fromEntries(Object.keys(chartMap).map(org=>[org,[]]));
+  for(const person of personnel) grouped[person.org].push(person);
+  for(const list of Object.values(grouped)) list.sort(rosterOrder);
+
   const metrics={};Object.keys(chartMap).forEach(org=>{const grades=ddqod[org]||{},existingByRank=Object.fromEntries(ranks.map(r=>[r,0]));(grouped[org]||[]).forEach(p=>{const r=classifyRank(p.rank);if(r)existingByRank[r]++;});const planned=ranks.reduce((s,r)=>s+Number(grades[r]||0),0),existing=(grouped[org]||[]).length,claro=ranks.reduce((s,r)=>s+Math.max(Number(grades[r]||0)-existingByRank[r],0),0),excess=ranks.reduce((s,r)=>s+Math.max(existingByRank[r]-Number(grades[r]||0),0),0),filled=ranks.reduce((s,r)=>s+Math.min(existingByRank[r],Number(grades[r]||0)),0);metrics[org]={planned,existing,claro,excess,filled,grades,existingByRank};});
 
   let initialized=false,activeModal=null,lastFocus=null,legalRendered=false,resizeFrame=0;
@@ -73,11 +84,61 @@
 
   function addWhatsAppAction(parent,person){const raw=contacts[person.name]||'',phone=normalizeWhatsApp(raw),display=formatWhatsApp(raw);addP(parent,'WhatsApp',display,'whatsapp-number');const btn=el('button','whatsapp-action',phone?'Abrir WhatsApp':'WhatsApp indisponível');btn.type='button';btn.disabled=!phone;btn.setAttribute('aria-label',phone?`Abrir conversa no WhatsApp com ${person.rank} ${person.name} pelo número ${display}`:`WhatsApp não cadastrado para ${person.rank} ${person.name}`);btn.title=phone?`Conversar com ${display}`:'Contato não cadastrado';if(phone)btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const msg=`Olá, ${person.rank} ${person.name}.`;window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`,'_blank','noopener,noreferrer');});parent.appendChild(btn);}
 
-  function addPersonnelName(card,person){addP(card,'Nome',`${person.rank} ${person.name}`);if(person.reconvocado===true){const badge=el('span','reconvocado-badge','RECONVOCADO');badge.style.cssText='display:inline-block;background:#fff0c2;color:#664500;border:1px solid #d5a84b;border-radius:6px;padding:3px 8px;font-size:.75rem;font-weight:700;margin:4px 0 8px';card.appendChild(badge);}}
-  function openOrg(org){const modal=$('#modal'),body=$('#militares-list'),m=metrics[org];clear(body);$('#modalTitle').textContent=`Relação de Militares - ${orgDisplay[org]||org}`;const summary=el('div','modal-clear-summary');if(org==='SEMAD')summary.appendChild(el('p','',`SEMAD: ${m.planned} previsto no DDQOD; ${m.existing} militar(es) em exercício classificado(s) como extra-DDQOD/implantação.`));else{summary.appendChild(el('p','',`Previsto ${m.planned} · Existente ${m.existing} · Claro por P/G ${m.claro} · Excedentes em P/G ${m.excess}.`));const breakdown=ranks.slice().reverse().map(r=>{const p=Number(m.grades[r]||0),e=Number(m.existingByRank[r]||0),c=Math.max(p-e,0);return(p||e)?`${rankLabel[r]}: Prev. ${p}, Ex. ${e}, Claro ${c}`:null;}).filter(Boolean);if(breakdown.length)summary.appendChild(el('p','',breakdown.join(' · ')));}body.appendChild(summary);const list=grouped[org]||[];if(!list.length)body.appendChild(el('p','','Nenhum militar registrado neste órgão.'));list.forEach((p,i)=>{if(i)body.appendChild(el('hr','modal-divider'));const card=el('div','modal-military-item');addPersonnelName(card,p);if(p.subunit)addP(card,'Subunidade',p.subunit);addWhatsAppAction(card,p);body.appendChild(card);});openModal(modal);}
+  function addPersonnelName(card,person){
+    const line=el('p');
+    line.append(el('strong','','Nome: '));
+    if(person.chefe===true) line.append(el('span','chefe-badge','CHEFE'),' ');
+    line.append(person.rank+' '+person.name);
+    card.appendChild(line);
+    if(person.reconvocado===true) card.appendChild(el('span','reconvocado-badge','RECONVOCADO'));
+  }
+  function openOrg(org){const modal=$('#modal'),body=$('#militares-list'),m=metrics[org];clear(body);$('#modalTitle').textContent=`Relação de Militares - ${orgDisplay[org]||org}`;const summary=el('div','modal-clear-summary');if(org==='SEMAD')summary.appendChild(el('p','',`SEMAD: ${m.planned} previsto no DDQOD; ${m.existing} militar(es) em exercício classificado(s) como extra-DDQOD/implantação.`));else{summary.appendChild(el('p','',`Previsto ${m.planned} · Existente ${m.existing} · Claro por P/G ${m.claro} · Excedentes em P/G ${m.excess}.`));const breakdown=ranks.slice().reverse().map(r=>{const p=Number(m.grades[r]||0),e=Number(m.existingByRank[r]||0),c=Math.max(p-e,0);return(p||e)?`${rankLabel[r]}: Prev. ${p}, Ex. ${e}, Claro ${c}`:null;}).filter(Boolean);if(breakdown.length)summary.appendChild(el('p','',breakdown.join(' · ')));}body.appendChild(summary);const list=grouped[org]||[];if(!list.length)body.appendChild(el('p','','Nenhum militar registrado neste órgão.'));list.forEach((p,i)=>{if(i)body.appendChild(el('hr','modal-divider'));const card=el('div','modal-military-item');addPersonnelName(card,p);if(p.subunit)addP(card,'Subunidade',p.subunit);addWhatsAppAction(card,p);body.appendChild(card);});openModal(modal);$('.modal-content',modal).scrollTop=0;}
 
   function renderSearchResults(root,results){clear(root);if(!results.length){const p=el('p','','Nenhum militar encontrado.');p.style.color='#b3261e';root.appendChild(p);return;}results.forEach((person,i)=>{const card=el('div','modal-military-item');addPersonnelName(card,person);addP(card,'Órgão Externo',orgDisplay[person.org]||person.org);if(person.subunit)addP(card,'Subunidade',person.subunit);addWhatsAppAction(card,person);root.appendChild(card);if(i<results.length-1)root.appendChild(el('hr','modal-divider'));});}
-  function bindSearch(){const input=$('#searchInput'),out=$('#searchResult');const run=()=>{const q=normalize(input.value);clear(out);if(!q)return;renderSearchResults(out,personnel.filter(p=>normalize(`${p.rank} ${p.name} ${p.org} ${p.subunit||''} ${contacts[p.name]||''} ${classifyRank(p.rank)||''}`).includes(q)));};$('#searchButton')?.addEventListener('click',run);input?.addEventListener('keydown',e=>{if(e.key==='Enter')run();});$('#rankButton')?.addEventListener('click',()=>{const rank=$('#rankSelect').value,root=$('#claroResult');clear(root);if(!rank){const p=el('p','','Selecione um posto/graduação.');p.style.color='#b3261e';root.appendChild(p);return;}const rows=Object.keys(chartMap).map(org=>{const p=Number(metrics[org].grades[rank]||0),e=Number(metrics[org].existingByRank[rank]||0);return{org,p,e,c:Math.max(p-e,0)};}).filter(x=>x.c>0).sort((a,b)=>b.c-a.c||a.org.localeCompare(b.org,'pt-BR'));if(!rows.length){root.appendChild(el('p','','Não há claro aberto para este posto/graduação.'));return;}rows.forEach(x=>{const p=el('p');p.append(el('strong','',orgDisplay[x.org]||x.org),document.createTextNode(`: Previsto = ${x.p}, Existente = ${x.e}, Claro = ${x.c}`));root.appendChild(p);});});}
+
+  // Nomes do cadastro e da tela. Nas consultas de chefia, exigir o órgão por inteiro.
+  const orgAliases={
+    CTPM:['CTPM RMBH','Colégio Tiradentes RMBH','Colégio Tiradentes'],
+    'Fundação SALVAR':['SALVAR'],
+    SENASP:['SENASP/MJSP','SENASP-MJSP']
+  };
+  const orgTerms=new Map(Object.keys(grouped).map(org=>[
+    org,[org,orgDisplay[org],...(orgAliases[org]||[])].filter(Boolean).map(normalize)
+  ]));
+  const orgByTerm=new Map();
+  for(const [org,terms] of orgTerms) for(const term of terms) orgByTerm.set(term,org);
+
+  function findPersonnel(query){
+    const q=normalize(query).replace(/\s+/g,' ');
+    if(!q) return [];
+    const chiefQuery=q.match(/^(?:chefes?|chefias?)(?: (.+))?$/);
+    if(chiefQuery){
+      const term=chiefQuery[1];
+      const list=term ? (grouped[orgByTerm.get(term)]||[]) : personnel;
+      return list.filter(p=>p.chefe===true).sort(rosterOrder);
+    }
+    // A sigla OGE, por exemplo, também ocorre dentro de um nome próprio.
+    if(orgByTerm.has(q)) return grouped[orgByTerm.get(q)];
+    const digits=/^[+\d\s().-]+$/.test(q) ? q.replace(/\D/g,'') : '';
+    return personnel.filter(p=>{
+      const raw=contacts[p.name]||'';
+      if(digits && (normalizeWhatsApp(raw).includes(digits) || raw.replace(/\D/g,'').includes(digits))) return true;
+      const fields=[p.rank,p.name,p.org,p.subunit,raw,classifyRank(p.rank)];
+      return normalize(fields.join(' ')).includes(q) || orgTerms.get(p.org).some(label=>label.includes(q));
+    }).sort(rosterOrder);
+  }
+
+  function bindSearch(){
+    const input=$('#searchInput'),out=$('#searchResult');
+    const run=()=>{
+      if(!input.value.trim()) return clear(out);
+      renderSearchResults(out,findPersonnel(input.value));
+    };
+    $('#searchButton')?.addEventListener('click',run);
+    input?.addEventListener('keydown',e=>{if(e.key==='Enter')run();});
+    input?.addEventListener('input',()=>clear(out));
+    $('#rankButton')?.addEventListener('click',()=>{const rank=$('#rankSelect').value,root=$('#claroResult');clear(root);if(!rank){const p=el('p','','Selecione um posto/graduação.');p.style.color='#b3261e';root.appendChild(p);return;}const rows=Object.keys(chartMap).map(org=>{const p=Number(metrics[org].grades[rank]||0),e=Number(metrics[org].existingByRank[rank]||0);return{org,p,e,c:Math.max(p-e,0)};}).filter(x=>x.c>0).sort((a,b)=>b.c-a.c||a.org.localeCompare(b.org,'pt-BR'));if(!rows.length){root.appendChild(el('p','','Não há claro aberto para este posto/graduação.'));return;}rows.forEach(x=>{const p=el('p');p.append(el('strong','',orgDisplay[x.org]||x.org),document.createTextNode(`: Previsto = ${x.p}, Existente = ${x.e}, Claro = ${x.c}`));root.appendChild(p);});});
+  }
 
   function renderLegal(){const root=$('#normasContent');clear(root);root.appendChild(el('p','norma-intro','Síntese gerencial dos fundamentos e instrumentos correlatos por órgão. O ato individual vigente e a fonte primária prevalecem.'));const grid=el('div','normas-grid');Object.entries(legalDB).forEach(([title,group])=>{const section=el('section','norma-group');section.appendChild(el('h5','',title));if(group.intro)section.appendChild(el('p','norma-intro',group.intro));(group.items||[]).forEach(item=>{const itemEl=el('div','norma-item');itemEl.appendChild(el('strong','',orgDisplay[item.orgao]||item.orgao));if(item.fundamento)itemEl.appendChild(el('p','',`Referência: ${item.fundamento}`));if(item.base)itemEl.appendChild(el('p','',item.base));if(item.adicional)itemEl.appendChild(el('p','',`Adicional: ${item.adicional}`));section.appendChild(itemEl);});grid.appendChild(section);});root.appendChild(grid);}
 

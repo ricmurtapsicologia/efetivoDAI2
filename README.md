@@ -25,6 +25,8 @@ A interface apresenta **17 blocos ativos**, incluindo a Coordenação DAI/2 e a 
 | Militares cadastrados | 81 |
 | Contatos funcionais | 81 |
 | Militares identificados como reconvocados | 27 |
+| Chefias de órgãos externos | 16 |
+| Chefias que também são reconvocadas | 5 |
 | Claros por P/G | 21 |
 | Excedentes por P/G, exceto implantação extra-DDQOD | 4 |
 | Efetivo extra-DDQOD (SEMAD) | 1 |
@@ -35,6 +37,8 @@ A interface apresenta **17 blocos ativos**, incluindo a Coordenação DAI/2 e a 
 
 - Visão geral e gráficos em Canvas de preenchimento das vagas por órgão.
 - Consulta nominal e pesquisa por nome, posto/graduação, órgão ou contato funcional.
+- Pesquisa por `chefe` ou `chefes` para listar as chefias por ordem alfabética de órgão. Use `chefe TJMG` para consultar um único órgão. A Coordenação DAI/2 não integra a lista de chefias externas.
+- Nas listas de cada órgão, a chefia aparece primeiro e tem o marcador vermelho **CHEFE** antes do posto. A indicação amarela **RECONVOCADO** é independente. Em buscas filtradas, aparecem apenas os militares que atendem ao filtro.
 - Acesso direto ao WhatsApp funcional disponível em cada registro.
 - Pesquisa de claros por posto/graduação e consulta às vagas do DDQOD.
 - Modais acessíveis de relação de militares, instrumentos correlatos e situação agregada do TPB.
@@ -103,6 +107,8 @@ python scripts/share_preview_smoke.py
 O workflow `.github/workflows/python-personnel-audit.yml` automatiza auditorias de dados, testes de interface e smoke pós-publicação.
 
 ## Rotina de manutenção
+
+Para trocar a chefia de um órgão, remova `"chefe":true` do registro anterior em `data/data.js` e inclua a marcação no novo titular na mesma revisão. A importação preserva os marcadores confirmados pela combinação de nome completo e órgão. A validação rejeita chefia ausente ou duplicada e atribuição na Coordenação. Uma troca que altere os totais de referência ou a chefia do TJMG exige atualizar os testes correspondentes. O marcador de chefia não altera as vagas nem o posto do militar.
 
 1. Validar alterações de lotação, vagas e contatos em documentos oficiais.
 2. Editar a base canônica, sem inserir números derivados no HTML.

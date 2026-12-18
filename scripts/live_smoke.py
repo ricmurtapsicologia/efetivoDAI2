@@ -10,8 +10,10 @@ import urllib.error
 import urllib.request
 from collections import Counter
 from urllib.parse import urljoin
-from site_audit import (APP_REF, CONTACTS_REF, DATA_REF, EXPECTED_ACTIVE,
-                        EXPECTED_CLEAR, EXPECTED_CTPM, EXPECTED_RECALLED)
+from personnel_pipeline import validate_chiefs
+from site_audit import (APP_REF, CONTACTS_REF, CSS_REF, DATA_REF, EXPECTED_ACTIVE,
+                        EXPECTED_CLEAR, EXPECTED_CTPM, EXPECTED_RECALLED,
+                        EXPECTED_CHIEFS, EXPECTED_RECALLED_CHIEFS)
 
 BASE = "https://ricmurtapsicologia.github.io/efetivoDAI2/"
 RANKS = ["Sd/Cb","Sgt/SubTen","Ten","Cap","Maj","Ten-Cel"]
@@ -73,7 +75,7 @@ def main():
     for _ in range(30):
         try:
             status, index = fetch("")
-            if status == 200 and all(ref in index for ref in (DATA_REF, CONTACTS_REF, APP_REF, 'class="banner"')):
+            if status == 200 and all(ref in index for ref in (DATA_REF, CONTACTS_REF, APP_REF, CSS_REF, 'class="banner"')):
                 break
         except Exception as exc:
             last = exc
@@ -87,7 +89,7 @@ def main():
     contacts_status, contacts_text = fetch(CONTACTS_REF)
     tpb_status, tpb_text = fetch("data/tpb.js?v=2026.10.23.2")
     app_status, app = fetch(APP_REF)
-    css_status, css = fetch("assets/css/main.css?v=2026.10.23.2")
+    css_status, css = fetch(CSS_REF)
     hero_status, hero_text = fetch("assets/hero-source.json")
 
     ddqod = assignment(data, "DAI2_DDQOD")
@@ -111,7 +113,7 @@ def main():
             if org != "SEMAD":
                 excess += max(existing_rank-planned_rank, 0)
 
-    expected = tpb_meta.get("expected", {})
+    chiefs = [p for p in personnel if p.get("chefe") is True]
     names = {person['name'] for person in personnel}
     contact_names = set(contacts)
     valid_contacts = all(normalize_phone(raw) for raw in contacts.values())
@@ -130,7 +132,7 @@ def main():
       ("07 bloco visual de privacidade removido", 'birthdayPanel' not in index and 'Proteção de dados' not in index and 'Privacidade da camada pública' not in index),
       ("08 layout atual: 17 blocos", index.count('class="block"') == 17),
       ("09 redesign estrutural removido", 'mobile-nav' not in index and 'section-card' not in index and 'org-grid' not in index),
-      ("10 CSS 2.3 carregado", css_status == 200 and 'assets/css/main.css?v=2026.10.23.2' in index),
+      ("10 CSS atualizado", css_status == 200 and CSS_REF in index),
       ("11 app atual: splash preservada em todos os acessos", app_status == 200 and APP_REF in index and 'const splashDelay=localTest?2000:3000' in app and 'setTimeout(showMain,splashDelay)' in app),
       ("12 diretório WhatsApp carregado", contacts_status == 200 and CONTACTS_REF in index and contacts_meta.get('display') == 'public'),
       ("13 cobertura WhatsApp de todo o efetivo", len(contacts) == EXPECTED_ACTIVE and contact_names == names and valid_contacts),
@@ -157,6 +159,10 @@ def main():
       ("34 metadados e indicadores coerentes", assignment(data, 'DAI2_META').get('ddqodPlanned') == planned and claro == EXPECTED_CLEAR and excess == 4),
       ("35 lotação do CTPM e de Vespasiano", by_org["CTPM"] == EXPECTED_CTPM and sum(p["org"] == "CTPM" and p.get("subunit") == "Vespasiano" for p in personnel) == 1),
       ("36 reconvocados ativos", sum(p.get("reconvocado") is True for p in personnel) == EXPECTED_RECALLED),
+      ("37 uma chefia por órgão externo", len(chiefs) == EXPECTED_CHIEFS and not validate_chiefs(ddqod, personnel)),
+      ("38 chefias reconvocadas", sum(p.get("reconvocado") is True for p in chiefs) == EXPECTED_RECALLED_CHIEFS),
+      ("39 chefia confirmada do TJMG", any(p["org"] == "TJMG" and p["name"] == "Carlos Eduardo de Oliveira" for p in chiefs)),
+      ("40 busca e marcador de chefia", 'id="searchHint"' in index and 'chefe-badge' in app and '.chefe-badge' in css and '#b91c1c' in css.lower()),
     ]
 
     failed = [name for name, ok in tests if not ok]

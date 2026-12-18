@@ -7,7 +7,8 @@ import os
 import re
 import sys
 from playwright.sync_api import sync_playwright
-from site_audit import EXPECTED_ACTIVE, EXPECTED_CLEAR, EXPECTED_CTPM
+from site_audit import (EXPECTED_ACTIVE, EXPECTED_CLEAR, EXPECTED_CTPM,
+                        EXPECTED_CHIEFS, EXPECTED_RECALLED_CHIEFS)
 
 BASE = os.environ.get('DAI2_BASE_URL', 'http://127.0.0.1:8000')
 EMAIL_RE = re.compile(r'\b[^\s@]+@[^\s@]+\.[^\s@]+\b')
@@ -18,6 +19,93 @@ def check(results, name, condition, detail=''):
     results.append({'test': name, 'ok': ok, 'detail': detail})
     print(f"{'PASS' if ok else 'FAIL'} | {name}" + (f" | {detail}" if detail else ''))
     return ok
+
+
+def check_chiefs(page, results):
+    """Confere as listas com a base publicada, sem abrir conversas nem registrar telefones."""
+    field = page.locator('#searchInput')
+    cards = page.locator('#searchResult .modal-military-item')
+    roster = page.locator('#militares-list .modal-military-item')
+    people = page.evaluate('window.DAI2_PERSONNEL')
+    chiefs = {p['org']: p for p in people if p.get('chefe') is True}
+
+    def search(query):
+        field.fill(query)
+        field.press('Enter')
+
+    def snapshot(items):
+        return items.evaluate_all("""items => items.map(card => {
+          const line=card.firstElementChild;
+          return [line.textContent, line.querySelectorAll('strong + .chefe-badge').length,
+                  card.querySelectorAll('.reconvocado-badge').length,
+                  card.querySelectorAll('.whatsapp-action:enabled').length];
+        })""")
+
+    def expected(p):
+        chief = p.get('chefe') is True
+        name = 'Nome: ' + ('CHEFE ' if chief else '') + p['rank'] + ' ' + p['name']
+        return [name, int(chief), int(p.get('reconvocado') is True), 1]
+
+    for query in ('chefe', 'CHEFES'):
+        search(query)
+        rows = snapshot(cards)
+        check(results, f'Chefias · {query} em ordem de órgão',
+              len(rows) == EXPECTED_CHIEFS and rows == [expected(chiefs[o]) for o in sorted(chiefs)]
+              and sum(row[2] for row in rows) == EXPECTED_RECALLED_CHIEFS)
+    check(results, 'Chefias · contraste e texto do marcador', cards.evaluate_all("""items =>
+      items.length > 0 && items.every(card => {
+        const badge=card.querySelector('.chefe-badge');
+        return badge && badge.textContent==='CHEFE' && badge.offsetHeight > 0
+          && getComputedStyle(badge).color==='rgb(255, 255, 255)'
+          && getComputedStyle(badge).backgroundColor==='rgb(185, 28, 28)';
+      })"""))
+
+    mismatches = []
+    for org in sorted(page.evaluate('Object.keys(window.DAI2_DDQOD)')):
+        block = page.locator(f'.block[data-orgao="{org}"]')
+        block.press('Enter')
+        listed = snapshot(roster)
+        members = [expected(p) for p in people if p['org'] == org]
+        chief = [expected(chiefs[org])] if org in chiefs else []
+        ok = (sorted(listed) == sorted(members) and listed[:len(chief)] == chief
+              and page.locator('#modal .modal-content').evaluate('el => el.scrollTop === 0'))
+        page.keyboard.press('Escape')
+        search(org)
+        ok = ok and snapshot(cards) == listed
+        search('chefe ' + org)
+        if not ok or snapshot(cards) != chief:
+            mismatches.append(org)
+    check(results, 'Chefias · 17 listas e consultas por órgão', not mismatches, ', '.join(mismatches))
+
+    failures = 0
+    for person in people:
+        search(person['name'])
+        if snapshot(cards) != [expected(person)]:
+            failures += 1
+    check(results, 'Chefias · consultas nominais, dois marcadores e botões de contato',
+          len(people) == EXPECTED_ACTIVE and not failures, f'{len(people)-failures}/{len(people)}')
+    search('Vespasiano')
+    check(results, 'Chefias · filtro de subunidade não acrescenta a chefia do CTPM',
+          cards.count() == 1 and cards.locator('.chefe-badge').count() == 0)
+    for query in ('chefe TJM', 'Emerson Alexandre'):
+        search(query)
+        check(results, 'Chefias · consulta sem correspondência limpa o resultado',
+              cards.count() == 0 and page.locator('#searchResult').inner_text() == 'Nenhum militar encontrado.')
+
+    search('chefe')
+    fits = """items => items.length > 0 && items.every(card =>
+        card.scrollWidth <= card.clientWidth + 1 &&
+        card.firstElementChild.scrollWidth <= card.firstElementChild.clientWidth + 1)"""
+    for width, zoom in [(320, 1), (375, 1), (768, 1), (1024, 1), (1366, 1), (1366, 2)]:
+        page.set_viewport_size({'width':width, 'height':900})
+        page.evaluate('zoom => { document.documentElement.style.zoom = zoom }', zoom)
+        page.locator('.block[data-orgao="CTPM"]').press('Enter')
+        check(results, f'Chefias · cartões em {width}px com zoom de {zoom*100}%',
+              roster.evaluate_all(fits) and cards.evaluate_all(fits)
+              and roster.first.locator('.chefe-badge').is_visible()
+              and roster.first.locator('.reconvocado-badge').is_visible())
+        page.keyboard.press('Escape')
+    page.evaluate("document.documentElement.style.removeProperty('zoom')")
 
 
 def main() -> int:
@@ -53,7 +141,7 @@ def main() -> int:
         check(results, 'E2E 06 · conteúdo principal após onboarding', page.locator('#mainContent').is_visible())
         check(results, 'UI 01 · 17 blocos renderizados', page.locator('.block').count() == 17)
 
-        hero_info = page.evaluate("""
+        hero_info = page.evaluate(r"""
           async () => {
             const bg = getComputedStyle(document.querySelector('header.banner')).backgroundImage;
             const m = bg.match(/url\(["']?(https?:[^"')]+)["']?\)/);
@@ -204,6 +292,7 @@ def main() -> int:
         body_size = page.locator('body').evaluate("el => parseFloat(getComputedStyle(el).fontSize)")
         check(results, 'UI 05 · hierarquia tipográfica preservada', title_size >= 24 and body_size >= 14, f'title={title_size}px body={body_size}px')
 
+        check_chiefs(page, results)
         check(results, 'QA 10 · sem erros JavaScript ao final', not console_errors and not page_errors, f'console={console_errors[:3]} page={page_errors[:3]}')
         local_failures = [url for url in failed_requests if url.startswith(BASE)]
         local_bad = [f'{status} {url}' for status,url in bad_responses if url.startswith(BASE)]

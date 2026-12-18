@@ -6,18 +6,22 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
+from personnel_pipeline import CONFIRMED_FLAGS, validate_chiefs
 
 ROOT = Path(__file__).resolve().parents[1]
 RANKS = ['Sd/Cb','Sgt/SubTen','Ten','Cap','Maj','Ten-Cel']
-ALLOWED_PERSONNEL = {'rank','name','org','subunit','reconvocado'}
+ALLOWED_PERSONNEL = {'rank','name','org','subunit',*CONFIRMED_FLAGS}
 # Referência independente para os testes da base, da interface e da publicação.
 EXPECTED_ACTIVE = 81
 EXPECTED_CLEAR = 21
 EXPECTED_CTPM = 14
 EXPECTED_RECALLED = 27
-DATA_REF = 'data/data.js?v=2026.12.18.5'
+EXPECTED_CHIEFS = 16
+EXPECTED_RECALLED_CHIEFS = 5
+DATA_REF = 'data/data.js?v=2026.12.18.6'
 CONTACTS_REF = 'data/contacts.js?v=2026.12.18.5'
-APP_REF = 'assets/js/app.js?v=2026.12.18.1'
+APP_REF = 'assets/js/app.js?v=2026.12.18.6'
+CSS_REF = 'assets/css/main.css?v=2026.12.18.6'
 EXPECTED_TPB_STATUS = {'pendingDeclared': 0}
 BANNED_FRONTEND = [
     'BGBM a localizar', 'Ato de movimentação', 'A vincular', 'A localizar',
@@ -86,8 +90,9 @@ def main() -> int:
         extra = set(row) - ALLOWED_PERSONNEL
         if extra:
             errors.append(f'personnel row {index_row}: campos não permitidos {sorted(extra)}')
-        if 'reconvocado' in row and not isinstance(row['reconvocado'], bool):
-            errors.append(f'personnel row {index_row}: reconvocado deve ser booleano')
+        for flag in CONFIRMED_FLAGS:
+            if flag in row and not isinstance(row[flag], bool):
+                errors.append(f'personnel row {index_row}: {flag} deve ser booleano')
         if not all(str(row.get(key, '')).strip() for key in ('rank','name','org')):
             errors.append(f'personnel row {index_row}: campos obrigatórios vazios')
     names = {str(row['name']) for row in personnel}
@@ -145,6 +150,13 @@ def main() -> int:
     recalled = sum(row.get('reconvocado') is True for row in personnel)
     if recalled != EXPECTED_RECALLED:
         errors.append(f'reconvocados={recalled}, esperado {EXPECTED_RECALLED}')
+    errors.extend(validate_chiefs(ddqod, personnel))
+    chiefs = [row for row in personnel if row.get('chefe') is True]
+    recalled_chiefs = sum(row.get('reconvocado') is True for row in chiefs)
+    if len(chiefs) != EXPECTED_CHIEFS or recalled_chiefs != EXPECTED_RECALLED_CHIEFS:
+        errors.append('total de chefias ou de chefias reconvocadas divergente')
+    if not any(row['org'] == 'TJMG' and row['name'] == 'Carlos Eduardo de Oliveira' for row in chiefs):
+        errors.append('chefia confirmada do TJMG divergente')
     ctpm = [row for row in personnel if row['org'] == 'CTPM']
     if len(ctpm) != EXPECTED_CTPM or sum(row.get('subunit') == 'Vespasiano' for row in ctpm) != 1:
         errors.append('efetivo do CTPM ou de Vespasiano divergente')
@@ -191,7 +203,7 @@ def main() -> int:
         CONTACTS_REF,
         'data/tpb.js?v=2026.10.23.2',
         APP_REF,
-        'assets/css/main.css?v=2026.10.23.2'
+        CSS_REF
     ]
     if any(ref not in index for ref in required_refs):
         errors.append('versionamento/referências do frontend incompletos')
@@ -267,6 +279,8 @@ def main() -> int:
         'ddqod_planned': planned,
         'personnel': len(personnel),
         'reconvocados': recalled,
+        'chefias': len(chiefs),
+        'chefias_reconvocadas': recalled_chiefs,
         'ctpm': len(ctpm),
         'filled_pg': filled,
         'claro_pg': claro,

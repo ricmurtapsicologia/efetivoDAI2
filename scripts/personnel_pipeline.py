@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 
 ALLOWED_FIELDS = ("rank", "name", "org", "subunit")
+CONFIRMED_FLAGS = ("chefe", "reconvocado")
+COORDINATION = "COORDENAÇÃO DAI/2"
 FORBIDDEN_HINTS = {
     "cpf", "rg", "email", "e-mail", "address", "endereco", "endereço",
     "matricula", "matrícula", "numero bm", "número bm", "sexo", "funcao", "função"
@@ -39,6 +41,20 @@ def load_current(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     return ddqod, personnel
 
 
+def validate_chiefs(ddqod, personnel):
+    """Exige uma designação por órgão externo, inclusive os extra-DDQOD."""
+    counts = Counter(
+        row.get("org") for row in personnel
+        if isinstance(row, dict) and row.get("chefe") is True
+    )
+    expected = set(ddqod) - {COORDINATION}
+    return [
+        f"{org}: {counts[org]} chefia(s), esperado {int(org in expected)}"
+        for org in sorted(expected | set(counts), key=str)
+        if counts[org] != int(org in expected)
+    ]
+
+
 def validate_personnel(ddqod: dict[str, Any], personnel: list[dict[str, Any]]) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -49,12 +65,12 @@ def validate_personnel(ddqod: dict[str, Any], personnel: list[dict[str, Any]]) -
         if not isinstance(row, dict):
             errors.append(f"row {index}: expected object")
             continue
-        # The portal optionally marks confirmed recalls. Do not import the flag as free text.
-        unexpected = sorted(set(row) - set(ALLOWED_FIELDS) - {"reconvocado"})
+        unexpected = sorted(set(row) - set(ALLOWED_FIELDS) - set(CONFIRMED_FLAGS))
         if unexpected:
             errors.append(f"row {index}: non-allowlisted fields: {', '.join(unexpected)}")
-        if "reconvocado" in row and not isinstance(row["reconvocado"], bool):
-            errors.append(f"row {index}: reconvocado must be boolean")
+        for flag in CONFIRMED_FLAGS:
+            if flag in row and not isinstance(row[flag], bool):
+                errors.append(f"row {index}: {flag} must be boolean")
         lowered = {str(k).lower() for k in row}
         leaked = sorted(h for h in FORBIDDEN_HINTS if h in lowered)
         if leaked:
@@ -71,6 +87,7 @@ def validate_personnel(ddqod: dict[str, Any], personnel: list[dict[str, Any]]) -
             if org not in ddqod:
                 errors.append(f"row {index}: unknown org '{org}'")
 
+    errors.extend(validate_chiefs(ddqod, personnel))
     duplicates = sorted(name for name, count in Counter(names).items() if count > 1)
     if duplicates:
         errors.append("duplicate personnel names detected: " + ", ".join(duplicates))
@@ -143,14 +160,24 @@ def build_from_xlsx(args: argparse.Namespace) -> int:
 
     # Privacy gate: reject known sensitive columns instead of silently carrying them forward.
     # Phone/contact columns are never emitted into public personnel output.
-    sensitive_headers = [h for h in headers if any(token in h for token in FORBIDDEN_HINTS)]
+    # Os cabeçalhos "órgão" e "orgao" são permitidos, apesar de conterem "rg".
+    sensitive_headers = [h for h in headers if h not in aliases["org"] and any(token in h for token in FORBIDDEN_HINTS)]
     if sensitive_headers and not args.allow_sensitive_source:
         raise SystemExit(
             "source contains sensitive columns; inspect and rerun with --allow-sensitive-source only "
             "after confirming they will not be emitted: " + ", ".join(sensitive_headers)
         )
 
-    generated: list[dict[str, str]] = []
+    baseline_report = validate_personnel(baseline_ddqod, baseline_personnel)
+    if not baseline_report["ok"]:
+        raise SystemExit("base de referência inválida: " + ", ".join(baseline_report["errors"]))
+    # A planilha não atribui funções. Só reutilizar marcações da mesma pessoa no mesmo órgão.
+    confirmed = {
+        (row["org"], row["name"].strip().casefold()):
+            {flag: True for flag in CONFIRMED_FLAGS if row.get(flag) is True}
+        for row in baseline_personnel
+    }
+    generated: list[dict[str, Any]] = []
     for values in rows:
         name_idx = index_by_field["name"]
         if name_idx >= len(values) or not str(values[name_idx] or "").strip():
@@ -159,6 +186,7 @@ def build_from_xlsx(args: argparse.Namespace) -> int:
         for field in ALLOWED_FIELDS:
             idx = index_by_field.get(field)
             item[field] = str(values[idx] or "").strip() if idx is not None and idx < len(values) else ""
+        item.update(confirmed.get((item["org"], item["name"].casefold()), {}))
         generated.append(item)
 
     report = validate_personnel(baseline_ddqod, generated)
