@@ -10,6 +10,8 @@ import urllib.error
 import urllib.request
 from collections import Counter
 from urllib.parse import urljoin
+from site_audit import (APP_REF, CONTACTS_REF, DATA_REF, EXPECTED_ACTIVE,
+                        EXPECTED_CLEAR, EXPECTED_CTPM, EXPECTED_RECALLED)
 
 BASE = "https://ricmurtapsicologia.github.io/efetivoDAI2/"
 RANKS = ["Sd/Cb","Sgt/SubTen","Ten","Cap","Maj","Ten-Cel"]
@@ -71,7 +73,7 @@ def main():
     for _ in range(30):
         try:
             status, index = fetch("")
-            if status == 200 and 'data/data.js?v=2026.11.18.1' in index and 'data/contacts.js?v=2026.11.18.1' in index and 'class="banner"' in index:
+            if status == 200 and all(ref in index for ref in (DATA_REF, CONTACTS_REF, APP_REF, 'class="banner"')):
                 break
         except Exception as exc:
             last = exc
@@ -81,10 +83,10 @@ def main():
         return 1
 
     index_status, index = fetch("")
-    data_status, data = fetch("data/data.js?v=2026.11.18.1")
-    contacts_status, contacts_text = fetch("data/contacts.js?v=2026.11.18.1")
+    data_status, data = fetch(DATA_REF)
+    contacts_status, contacts_text = fetch(CONTACTS_REF)
     tpb_status, tpb_text = fetch("data/tpb.js?v=2026.10.23.2")
-    app_status, app = fetch("assets/js/app.js?v=2026.12.15.2")
+    app_status, app = fetch(APP_REF)
     css_status, css = fetch("assets/css/main.css?v=2026.10.23.2")
     hero_status, hero_text = fetch("assets/hero-source.json")
 
@@ -129,9 +131,9 @@ def main():
       ("08 layout atual: 17 blocos", index.count('class="block"') == 17),
       ("09 redesign estrutural removido", 'mobile-nav' not in index and 'section-card' not in index and 'org-grid' not in index),
       ("10 CSS 2.3 carregado", css_status == 200 and 'assets/css/main.css?v=2026.10.23.2' in index),
-      ("11 app atual: splash preservada em todos os acessos", app_status == 200 and 'assets/js/app.js?v=2026.12.15.2' in index and 'const splashDelay=localTest?2000:3000' in app and 'setTimeout(showMain,splashDelay)' in app),
-      ("12 diretório WhatsApp carregado", contacts_status == 200 and 'data/contacts.js?v=2026.11.18.1' in index and contacts_meta.get('display') == 'public'),
-      ("13 cobertura WhatsApp = 82/82", len(contacts) == 82 and contact_names == names and valid_contacts),
+      ("11 app atual: splash preservada em todos os acessos", app_status == 200 and APP_REF in index and 'const splashDelay=localTest?2000:3000' in app and 'setTimeout(showMain,splashDelay)' in app),
+      ("12 diretório WhatsApp carregado", contacts_status == 200 and CONTACTS_REF in index and contacts_meta.get('display') == 'public'),
+      ("13 cobertura WhatsApp de todo o efetivo", len(contacts) == EXPECTED_ACTIVE and contact_names == names and valid_contacts),
       ("14 WhatsApp direto de Silvana normaliza corretamente", silvana_phone == '5531991743862'),
       ("15 ação WhatsApp direta no app", 'normalizeWhatsApp' in app and 'https://wa.me/${phone}?text=' in app and 'whatsapp-number' in app),
       ("16 e-mail/aniversário não publicados", 'DAI2_EMAILS' not in frontend and 'DAI2_BIRTHDAYS' not in frontend and 'mailto:' not in frontend),
@@ -150,9 +152,11 @@ def main():
       ("29 histórico reservado ao arquivo de controle", tpb_meta.get("historicCutoff") == "03/09/2026" and 'Série estatística anterior' in app),
       ("30 a11y/UX/limite estrutural", not any(term in frontend for term in BANNED) and '.innerHTML' not in app and 'prefers-reduced-motion' in css and 'viewport-fit=cover' in index and 'role="dialog"' in index and 'class="skip-link"' in index and 'function trapFocus' in app and 'aria-expanded="false"' in index and not re.search(r'<div class="numbers">\s*Previsto:', index)),
       ("31 módulo gerencial inteiramente removido", 'decisionPanel' not in index and 'insights.js' not in index and 'insights.css' not in index),
-      ("32 órgãos e lotações reconciliados", len(ddqod) == 17 and len(personnel) == 82 and set(by_org).issubset(set(ddqod))),
+      ("32 órgãos e lotações reconciliados", data_status == 200 and DATA_REF in index and len(ddqod) == 17 and len(personnel) == EXPECTED_ACTIVE and set(by_org).issubset(set(ddqod))),
       ("33 frontend sem exportação gerencial", 'window.DAI2_RUNTIME' not in app and 'decision-' not in index),
-      ("34 metadados e indicadores coerentes", assignment(data, 'DAI2_META').get('ddqodPlanned') == planned and claro == 20 and excess == 4),
+      ("34 metadados e indicadores coerentes", assignment(data, 'DAI2_META').get('ddqodPlanned') == planned and claro == EXPECTED_CLEAR and excess == 4),
+      ("35 lotação do CTPM e de Vespasiano", by_org["CTPM"] == EXPECTED_CTPM and sum(p["org"] == "CTPM" and p.get("subunit") == "Vespasiano" for p in personnel) == 1),
+      ("36 reconvocados ativos", sum(p.get("reconvocado") is True for p in personnel) == EXPECTED_RECALLED),
     ]
 
     failed = [name for name, ok in tests if not ok]

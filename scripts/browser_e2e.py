@@ -7,6 +7,7 @@ import os
 import re
 import sys
 from playwright.sync_api import sync_playwright
+from site_audit import EXPECTED_ACTIVE, EXPECTED_CLEAR, EXPECTED_CTPM
 
 BASE = os.environ.get('DAI2_BASE_URL', 'http://127.0.0.1:8000')
 EMAIL_RE = re.compile(r'\b[^\s@]+@[^\s@]+\.[^\s@]+\b')
@@ -70,11 +71,26 @@ def main() -> int:
         check(results, 'QA 03 · hero corresponde ao ativo governado', 'photo-1778876087506-47da0c3e6d98' in hero_info.get('url',''), hero_info.get('url',''))
 
         general = page.locator('.general-data').inner_text()
-        check(results, 'QA 04 · totais canônicos renderizados', all(value in general for value in ['97','82','20']), general.replace('\n',' | '))
+        totals = [int(value) for value in re.findall(r'\d+', general)]
+        check(results, 'QA 04 · totais canônicos renderizados', totals == [97, EXPECTED_ACTIVE, EXPECTED_CLEAR], general.replace('\n',' | '))
         check(results, 'UX 02 · texto técnico de claro removido', 'Claro calculado por posto/graduação' not in general)
         check(results, 'UX 03 · bloco visual de privacidade removido', page.locator('#birthdayPanel').count() == 0 and 'Proteção de dados' not in page.locator('body').inner_text())
         ctpm_text = page.locator('.block[data-orgao="CTPM"]').inner_text()
-        check(results, 'QA 05 · CTPM renderiza previsto 16, existente 15 e claro 1', all(term in ctpm_text for term in ['Previsto: 16','Existente: 15','Claro P/G: 1']), ctpm_text.replace('\n',' | '))
+        check(results, 'QA 05 · vagas e efetivo do CTPM', all(term in ctpm_text for term in ['Previsto: 16', f'Existente: {EXPECTED_CTPM}', 'Claro P/G: 2']), ctpm_text.replace('\n',' | '))
+        page.locator('.block[data-orgao="CTPM"]').click()
+        ctpm_cards = page.locator('#militares-list .modal-military-item')
+        check(results, 'CTPM · relação e contatos ativos',
+              ctpm_cards.count() == ctpm_cards.locator('.whatsapp-action:enabled').count() == EXPECTED_CTPM)
+        check(results, 'CTPM · apenas um militar em Vespasiano',
+              ctpm_cards.filter(has_text='Vespasiano').count() == 1)
+        check(results, 'CTPM · indicação individual de reconvocado',
+              ctpm_cards.locator('.reconvocado-badge').count() == 13)
+        page.keyboard.press('Escape')
+        page.locator('#searchInput').fill('Vespasiano')
+        page.locator('#searchInput').press('Enter')
+        unit = page.locator('#searchResult .modal-military-item')
+        check(results, 'CTPM · consulta por subunidade',
+              unit.count() == 1 and 'CTPM' in unit.inner_text() and unit.locator('.reconvocado-badge').count() == 1)
 
         first_block = page.locator('.block[data-orgao="AFAS"]')
         first_block.focus()
@@ -112,6 +128,8 @@ def main() -> int:
         page.locator('#rankButton').click()
         claro_text = page.locator('#claroResult').inner_text()
         check(results, 'E2E 15 · pesquisa de claro por P/G funciona', bool(claro_text.strip()) and 'Claro' in claro_text, claro_text.replace('\n',' | ')[:220])
+        check(results, 'CTPM · dois claros de SubTen/Sgt na pesquisa',
+              f'CTPM: Previsto = 16, Existente = {EXPECTED_CTPM}, Claro = 2' in claro_text)
 
         page.locator('#showListBtn').click()
         check(results, 'E2E 16 · lista DDQOD expande', page.locator('#militaryList').is_visible())
@@ -120,7 +138,7 @@ def main() -> int:
         check(results, 'Data 04 · órgãos alinhados ao DDQOD',
               page.locator('.block').count() == len(page.evaluate("Object.keys(window.DAI2_DDQOD)")) == 17)
         check(results, 'Data 05 · efetivo revisado',
-              len(page.evaluate("window.DAI2_PERSONNEL")) == 82)
+              page.evaluate("window.DAI2_PERSONNEL.length") == EXPECTED_ACTIVE)
         check(results, 'UX 07 · painel gerencial removido',
               page.locator('#decisionPanel').count() == 0 and page.locator('[id^="decision"]').count() == 0)
         check(results, 'QA 12 · sem ativos gerenciais carregados',

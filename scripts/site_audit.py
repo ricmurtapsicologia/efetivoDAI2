@@ -9,7 +9,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RANKS = ['Sd/Cb','Sgt/SubTen','Ten','Cap','Maj','Ten-Cel']
-ALLOWED_PERSONNEL = {'rank','name','org','subunit'}
+ALLOWED_PERSONNEL = {'rank','name','org','subunit','reconvocado'}
+# Referência independente para os testes da base, da interface e da publicação.
+EXPECTED_ACTIVE = 81
+EXPECTED_CLEAR = 21
+EXPECTED_CTPM = 14
+EXPECTED_RECALLED = 27
+DATA_REF = 'data/data.js?v=2026.12.18.5'
+CONTACTS_REF = 'data/contacts.js?v=2026.12.18.5'
+APP_REF = 'assets/js/app.js?v=2026.12.18.1'
 EXPECTED_TPB_STATUS = {'pendingDeclared': 0}
 BANNED_FRONTEND = [
     'BGBM a localizar', 'Ato de movimentação', 'A vincular', 'A localizar',
@@ -78,6 +86,8 @@ def main() -> int:
         extra = set(row) - ALLOWED_PERSONNEL
         if extra:
             errors.append(f'personnel row {index_row}: campos não permitidos {sorted(extra)}')
+        if 'reconvocado' in row and not isinstance(row['reconvocado'], bool):
+            errors.append(f'personnel row {index_row}: reconvocado deve ser booleano')
         if not all(str(row.get(key, '')).strip() for key in ('rank','name','org')):
             errors.append(f'personnel row {index_row}: campos obrigatórios vazios')
     names = {str(row['name']) for row in personnel}
@@ -130,8 +140,14 @@ def main() -> int:
                 excess += max(existing_rank - planned_rank, 0)
     if planned != int(meta.get('ddqodPlanned', -1)): errors.append(f'DDQOD previsto={planned}, metadado={meta.get("ddqodPlanned")}')
     if len(ddqod) != 17: errors.append(f'órgãos no recorte={len(ddqod)}, esperado 17')
-    if len(personnel) != 82: errors.append(f'efetivo no recorte={len(personnel)}, esperado 82')
-    if claro != 20: errors.append(f'claro no recorte={claro}, esperado 20')
+    if len(personnel) != EXPECTED_ACTIVE: errors.append(f'efetivo no recorte={len(personnel)}, esperado {EXPECTED_ACTIVE}')
+    if claro != EXPECTED_CLEAR: errors.append(f'claro no recorte={claro}, esperado {EXPECTED_CLEAR}')
+    recalled = sum(row.get('reconvocado') is True for row in personnel)
+    if recalled != EXPECTED_RECALLED:
+        errors.append(f'reconvocados={recalled}, esperado {EXPECTED_RECALLED}')
+    ctpm = [row for row in personnel if row['org'] == 'CTPM']
+    if len(ctpm) != EXPECTED_CTPM or sum(row.get('subunit') == 'Vespasiano' for row in ctpm) != 1:
+        errors.append('efetivo do CTPM ou de Vespasiano divergente')
     if sum(int(ddqod.get('CTPM',{}).get(rank,0) or 0) for rank in RANKS) != 16:
         errors.append('CTPM deve ter 16 vagas previstas')
     if not personnel: errors.append('base de efetivo vazia')
@@ -140,6 +156,8 @@ def main() -> int:
     if sum(int(ddqod.get('SEMAD',{}).get(rank,0) or 0) for rank in RANKS) != 0:
         errors.append('SEMAD não pode ter vaga prevista no DDQOD consultado')
     if filled + claro != planned: errors.append('DDQOD não reconciliado: preenchidas + claro ≠ previsto')
+    if filled + excess + by_org['SEMAD'] != len(personnel):
+        errors.append('efetivo não reconciliado com vagas preenchidas, excedentes e extra-DDQOD')
     if claro < 0 or excess < 0: errors.append('indicadores negativos impossíveis')
 
     if tpb_meta.get('current',{}).get('asOf') != '14/10/2026' or tpb_meta.get('current',{}).get('sourceSei') != '151390924':
@@ -169,9 +187,10 @@ def main() -> int:
         errors.append('totais canônicos duplicados/hardcoded no HTML')
 
     required_refs = [
-        'data/contacts.js?v=2026.11.18.1',
+        DATA_REF,
+        CONTACTS_REF,
         'data/tpb.js?v=2026.10.23.2',
-        'assets/js/app.js?v=2026.12.15.2',
+        APP_REF,
         'assets/css/main.css?v=2026.10.23.2'
     ]
     if any(ref not in index for ref in required_refs):
@@ -247,6 +266,9 @@ def main() -> int:
         'hero_governance': 'documented-and-runtime-tested',
         'ddqod_planned': planned,
         'personnel': len(personnel),
+        'reconvocados': recalled,
+        'ctpm': len(ctpm),
+        'filled_pg': filled,
         'claro_pg': claro,
         'excess_pg_ddqod': excess,
         'semad_extra_ddqod': by_org.get('SEMAD',0),

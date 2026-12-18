@@ -11,6 +11,7 @@ A interface apresenta **17 blocos ativos**, incluindo a Coordenação DAI/2 e a 
 
 - **Efetivo:** ficha-mestre com referência geral de **17/08/2026**.
 - **Ajuste do escopo:** 18/11/2026, com retirada de uma estrutura desativada. A data não representa uma nova conferência de todas as lotações.
+- **Ajuste de efetivo em 18/12/2026:** desligamento no CTPM Vespasiano com efeito em 15/12/2026. O CTPM passa a ter 14 militares em 16 vagas, com 2 claros de SubTen/Sgt. Vespasiano tem 1 militar. A revisão foi pontual.
 - **DDQOD:** Anexo C da Resolução nº 1.268/2025; a soma exibida é a do recorte da página, e não uma alteração do instrumento oficial.
 - **SEMAD:** implantação extra-DDQOD, com 0 vagas previstas na base consultada e 1 militar em exercício.
 - **TPB 2026:** Ofício CBMMG/DAI-2 nº 569/2026 (SEI 151390924). Em 14/10/2026, a informação administrativa registra 0 pendências declaradas e conclusão do TPB pelos militares ativos, sem quantitativo nominal correspondente à base deste portal.
@@ -21,8 +22,10 @@ A interface apresenta **17 blocos ativos**, incluindo a Coordenação DAI/2 e a 
 |---|---:|
 | Blocos ativos | 17 |
 | Vagas previstas no recorte | 97 |
-| Militares cadastrados | 82 |
-| Claros por P/G | 20 |
+| Militares cadastrados | 81 |
+| Contatos funcionais | 81 |
+| Militares identificados como reconvocados | 27 |
+| Claros por P/G | 21 |
 | Excedentes por P/G, exceto implantação extra-DDQOD | 4 |
 | Efetivo extra-DDQOD (SEMAD) | 1 |
 

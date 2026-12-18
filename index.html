@@ -249,15 +249,17 @@
       <p>Compromisso e Excelência no serviço público.</p>
       <p>&copy; 2026 Todos os Direitos Reservados</p>
     </footer>
-    <script src="data/data.js?v=2026.12.18.4"></script>
-    <script src="data/contacts.js?v=2026.11.18.1"></script>
+    <script src="data/data.js?v=2026.12.18.5"></script>
+    <script src="data/contacts.js?v=2026.12.18.5"></script>
     <script src="data/tpb.js?v=2026.10.23.2"></script>
     <script>
       (() => {
         const node = document.getElementById('dataCutoff');
-        const cutoff = window.DAI2_META && window.DAI2_META.dataCutoff;
-        const scope = window.DAI2_META && window.DAI2_META.scopeCutoff;
-        if (node && cutoff) node.textContent = ` · Base ${cutoff}${scope ? ` · Escopo revisado ${scope}` : ''}`;
+        const { dataCutoff, scopeCutoff, personnelUpdated } = window.DAI2_META || {};
+        if (!node) return;
+        if (dataCutoff) node.append(` · Base ${dataCutoff}`);
+        if (scopeCutoff) node.append(` · Escopo revisado em ${scopeCutoff}`);
+        if (personnelUpdated) node.append(` · Ajuste de efetivo em ${personnelUpdated}`);
       })();
     </script>
     <script src="assets/js/app.js?v=2026.12.18.1"></script>

@@ -1,4 +1,4 @@
-window.DAI2_CONTACTS_META={"version":"2026.11.18","source":"Base funcional DAI/2 restaurada do histórico validado do portal","display":"public","purpose":"Contato funcional por WhatsApp"};
+window.DAI2_CONTACTS_META={"version":"2026.12.18","source":"Base funcional DAI/2 restaurada do histórico validado do portal","display":"public","purpose":"Contato funcional por WhatsApp"};
 window.DAI2_CONTACTS={
   "Silvana Tiengo": "(31) 99174-3862",
   "Tarcísio Marciano dos Santos Júnior": "(31) 98623-5704",
@@ -17,7 +17,6 @@ window.DAI2_CONTACTS={
   "Angelo Rodrigo Siqueira": "(31) 99618-1447",
   "Cosme Sebastião Costa": "(31) 99859-7100",
   "Dionísio Rosa Dias": "(31) 98733-9992",
-  "Emerson Alexandre Pereira de Mello": "(31) 99971-4985",
   "Eva Efigênia da Cruz": "(31) 97516-5093",
   "Geraldo Dorotério Ferreira": "(31) 98859-5559",
   "Ismael Camilo dos Santos": "(31) 98885-9318",

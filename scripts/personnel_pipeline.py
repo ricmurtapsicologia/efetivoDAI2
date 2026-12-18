@@ -49,9 +49,12 @@ def validate_personnel(ddqod: dict[str, Any], personnel: list[dict[str, Any]]) -
         if not isinstance(row, dict):
             errors.append(f"row {index}: expected object")
             continue
-        unexpected = sorted(set(row) - set(ALLOWED_FIELDS))
+        # The portal optionally marks confirmed recalls. Do not import the flag as free text.
+        unexpected = sorted(set(row) - set(ALLOWED_FIELDS) - {"reconvocado"})
         if unexpected:
             errors.append(f"row {index}: non-allowlisted fields: {', '.join(unexpected)}")
+        if "reconvocado" in row and not isinstance(row["reconvocado"], bool):
+            errors.append(f"row {index}: reconvocado must be boolean")
         lowered = {str(k).lower() for k in row}
         leaked = sorted(h for h in FORBIDDEN_HINTS if h in lowered)
         if leaked:
